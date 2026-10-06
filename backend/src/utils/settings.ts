@@ -86,11 +86,35 @@ export function extractionDefaultsFor(provider: ExtractionProvider) {
   return EXTRACTION_DEFAULTS[provider] || EXTRACTION_DEFAULTS.ollama;
 }
 
+/**
+ * The backend folder, found by walking up from this code to the nearest
+ * package.json.
+ *
+ * Not process.cwd(): the MCP server is started by whichever assistant hosts
+ * it, from whatever folder that assistant likes, and it used to look for its
+ * settings there, find nothing, and fall back to defaults while the API -
+ * started from this folder - read the real file. The two then disagreed about
+ * the embedding model, and every search through MCP failed the index
+ * fingerprint check. Walking up rather than a fixed "../.." because the same
+ * code runs from three depths: src/utils under ts-node, dist/ in the API
+ * bundle and dist/mcp in the MCP bundle.
+ */
+function backendRoot(): string {
+  let dir = __dirname;
+  for (let i = 0; i < 6; i++) {
+    if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return process.cwd();
+}
+
 // Overridable so a test run cannot pick up whatever provider the developer
 // happens to have configured — the integration suite embedded through a real
 // cloud provider once this file gained an API key.
 const SETTINGS_PATH =
-  process.env.ARCRIFT_SETTINGS_PATH || path.join(process.cwd(), "ArcRift-settings.json");
+  process.env.ARCRIFT_SETTINGS_PATH || path.join(backendRoot(), "ArcRift-settings.json");
 
 let cachedSettings: Settings | null = null;
 
