@@ -11,3 +11,8 @@ dist
 *.db-shm
 *.db-wal
 *.db-journal
+
+# Database backups. Each one is a full copy of your memory - every captured
+# chat and fact - and this repository is public.
+backups/
+*.sqlite
