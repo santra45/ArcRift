@@ -14,7 +14,7 @@ import {
 } from "../utils/settings";
 import { generateEmbedding, listProviderModels } from "../services/embeddings";
 import { extractTriplesFromText, listExtractionModels } from "../services/extractor";
-import { readIndexFingerprint } from "../services/index-fingerprint";
+import { fingerprintsMatch, readIndexFingerprint } from "../services/index-fingerprint";
 import { logger } from "../utils/logger";
 
 const router = Router();
@@ -93,10 +93,9 @@ router.get("/", async (_req: Request, res: Response) => {
             provider: fingerprint.provider,
             model: fingerprint.model,
             dimension: fingerprint.dimension,
-            stale:
-              fingerprint.provider !== embedding.provider ||
-              fingerprint.model !== embedding.model ||
-              fingerprint.dimension !== embedding.dimension
+            // The same comparison search makes, so the dashboard never asks
+            // for a rebuild that search itself would not.
+            stale: !fingerprintsMatch(fingerprint, embedding)
           }
         : null
     });
@@ -196,12 +195,7 @@ router.post("/", async (req: Request, res: Response) => {
         apiKeySet: Boolean(embedding.apiKey),
         apiKeyHint: redactKey(embedding.apiKey)
       },
-      reindexRequired: Boolean(
-        fingerprint &&
-          (fingerprint.provider !== embedding.provider ||
-            fingerprint.model !== embedding.model ||
-            fingerprint.dimension !== embedding.dimension)
-      )
+      reindexRequired: Boolean(fingerprint && !fingerprintsMatch(fingerprint, embedding))
     });
   } catch (err: any) {
     logger.error("Failed to update settings:", err?.message);

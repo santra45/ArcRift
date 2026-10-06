@@ -13,6 +13,31 @@ export class IndexFingerprintMismatchError extends Error {}
 
 const describeFingerprint = (f: IndexFingerprint) => `${f.provider}/${f.model} (${f.dimension}d)`;
 
+/**
+ * One spelling per model, so the same model written two ways is not a change.
+ *
+ * Ollama reads a missing tag as ":latest", so "nomic-embed-text" and
+ * "nomic-embed-text:latest" name the same weights. Compared as plain strings
+ * they looked like a model swap, and every search refused to run until a
+ * re-index that would only have rebuilt identical vectors. The tag is looked
+ * for in the last path segment only, because a registry host may carry a port
+ * ("localhost:5000/library/nomic-embed-text").
+ */
+export function canonicalModelName(provider: string, model: string): string {
+  if (provider !== "ollama" || !model) return model;
+  const name = model.slice(model.lastIndexOf("/") + 1);
+  return name.includes(":") ? model : `${model}:latest`;
+}
+
+/** Whether an index stamped with `a` can be searched with settings `b`. */
+export function fingerprintsMatch(a: IndexFingerprint, b: IndexFingerprint): boolean {
+  return (
+    a.provider === b.provider &&
+    canonicalModelName(a.provider, a.model) === canonicalModelName(b.provider, b.model) &&
+    a.dimension === b.dimension
+  );
+}
+
 /** What the live settings would stamp on an index built right now. */
 export function currentFingerprint(): IndexFingerprint {
   const { provider, model, dimension } = getEmbeddingConfig();
@@ -60,11 +85,7 @@ export function assertIndexMatchesSettings(): void {
     return;
   }
 
-  const matches =
-    stored.provider === current.provider &&
-    stored.model === current.model &&
-    stored.dimension === current.dimension;
-  if (matches) return;
+  if (fingerprintsMatch(stored, current)) return;
 
   throw new IndexFingerprintMismatchError(
     `Embedding configuration changed from ${describeFingerprint(stored)} to ` +
